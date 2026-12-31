@@ -1,36 +1,35 @@
-// Procedural engine voice. Additive synthesis over half engine orders (one
-// 4-stroke cycle = two crank turns), firing-synchronous noise, soft clipping
-// and overrun pops. No samples, so nothing to download or license.
+// Engine voice: the physical waveguide model (physical.js) plus the extras that
+// sit on top of it: turbo whistle, overrun pops and output levelling.
 // Shared by the AudioWorklet and the ScriptProcessor fallback.
 
+import { PhysicalEngine, measureLevel } from './physical.js';
+
 const TWO_PI = Math.PI * 2;
-const PARTIALS = 40; // half orders 0.5 .. 20
+const TARGET_RMS = 0.3;
+const IDLE_RMS = 0.075;
+const IDLE_LOAD = 0.14; // an idling engine still burns a little fuel
 
 export class EngineDSP {
   constructor(sampleRate) {
     this.sr = sampleRate;
-    this.phase = 0;
     this.rpm = 800;
     this.load = 0;
     this.tRpm = 800;
     this.tLoad = 0;
     this.cut = 0;
     this.tCut = 0;
-    this.amp = new Float32Array(PARTIALS + 1);
-    this.gain = new Float32Array(PARTIALS + 1);
-    this.off = new Float32Array(PARTIALS + 1);
     this.popEnv = 0;
     this.popLp = 0;
-    this.noiseLp = 0;
-    this.jitter = 0;
-    this.jitterT = 0;
     this.turboPhase = 0;
     this.seed = 22222;
-    this.setProfile({ cylinders: 8, rolloff: 6, fireBoost: 2.5, orders: {}, rough: 0.1, noise: 0.15, drive: 2.5, redline: 7000 });
+    this.engine = null;
+    this.gIdle = 1;
+    this.gMid = 1;
+    this.gRed = 1;
+    this.p = null;
   }
 
   rand() {
-    // xorshift, -1..1
     let s = this.seed;
     s ^= s << 13;
     s ^= s >>> 17;
@@ -41,22 +40,18 @@ export class EngineDSP {
 
   setProfile(p) {
     this.p = p;
-    const fire = p.cylinders / 2;
-    let sum = 0;
-    for (let k = 1; k <= PARTIALS; k++) {
-      const order = k / 2;
-      let a = 1 / (1 + Math.pow(order / p.rolloff, 2));
-      const isHalf = k % 2 === 1;
-      a *= isHalf ? 0.1 + p.rough : 0.3;
-      const ratio = order / fire;
-      if (Math.abs(ratio - Math.round(ratio)) < 1e-6 && ratio >= 1) a = p.fireBoost / Math.sqrt(ratio);
-      const extra = p.orders[order];
-      if (extra !== undefined) a = Math.max(a, extra);
-      this.amp[k] = a;
-      sum += a;
-      this.off[k] = ((k * 2654435761) % 1000) / 1000 * TWO_PI;
-    }
-    for (let k = 1; k <= PARTIALS; k++) this.amp[k] /= sum * 0.3;
+    this.engine = new PhysicalEngine(this.sr, p.cylinders, p.phys);
+    // Pipe resonances make raw loudness vary a lot with RPM and between engines.
+    // Measure three operating points and level them: an audible idle, and the
+    // same loudness when driven hard in the mid range and at the redline.
+    const g = (rpm, load, target) => {
+      const level = measureLevel(this.sr, p.cylinders, p.phys, rpm, load);
+      return level > 1e-6 ? target / level : 1;
+    };
+    this.gMid = g(p.redline * 0.6, 1, TARGET_RMS);
+    this.gIdle = Math.min(g(p.idle, IDLE_LOAD, IDLE_RMS), this.gMid * 5);
+    this.gRed = Math.min(Math.max(g(p.redline, 1, TARGET_RMS * 1.1), this.gMid * 0.5), this.gMid * 2);
+    this.rpm = this.tRpm = Math.max(this.tRpm, p.idle);
   }
 
   set(msg) {
@@ -68,76 +63,61 @@ export class EngineDSP {
 
   /** Fill a mono Float32Array. */
   process(out) {
+    const n = out.length;
+    if (!this.engine) {
+      out.fill(0);
+      return;
+    }
     const p = this.p;
     const sr = this.sr;
-    const n = out.length;
-    const kRpm = 1 - Math.exp(-n / (sr * 0.03));
-    const kLoad = 1 - Math.exp(-n / (sr * 0.035));
     const rpm0 = this.rpm;
-    this.rpm += (this.tRpm - this.rpm) * kRpm;
-    this.load += (this.tLoad - this.load) * kLoad;
+    const load0 = this.load;
+    const cut0 = this.cut;
+    this.rpm += (this.tRpm - this.rpm) * (1 - Math.exp(-n / (sr * 0.03)));
+    this.load += (this.tLoad - this.load) * (1 - Math.exp(-n / (sr * 0.035)));
     this.cut += (this.tCut - this.cut) * (1 - Math.exp(-n / (sr * 0.008)));
-    const load = this.load;
 
-    // Per-block spectral tilt: closed throttle is dull, open throttle is bright.
-    const tilt = 0.34 - 0.26 * load;
-    const nyq = sr * 0.45;
-    const cycleHz = this.rpm / 120;
-    let active = 0;
-    for (let k = 1; k <= PARTIALS; k++) {
-      const f = cycleHz * k;
-      this.gain[k] = f < nyq ? this.amp[k] * Math.exp(-(k / 2) * tilt) : 0;
-      if (this.gain[k] > 0) active = k;
-    }
-
-    const fireK = p.cylinders; // firing frequency as a multiple of the cycle
-    const drive = 1 + p.drive * (0.25 + 0.75 * load);
-    const level = (0.22 + 0.78 * load) * (0.7 + 0.3 * Math.min(1, this.rpm / p.redline)) * (1 - 0.8 * this.cut);
-    const noiseAmt = p.noise * (0.15 + 0.85 * load) * (1 - 0.7 * this.cut);
-    const rough = p.rough;
     const popDecay = Math.exp(-1 / (sr * 0.022));
     const turbo = p.turbo || 0;
     const inv = 1 / n;
+    const engine = this.engine;
+    // Gain follows RPM through the three measured points (interpolated in dB).
+    const mid = p.redline * 0.6;
+    const r = this.rpm;
+    let gain;
+    if (r <= mid) {
+      const k = Math.min(1, Math.max(0, (r - p.idle) / (mid - p.idle)));
+      gain = this.gIdle * Math.pow(this.gMid / this.gIdle, k);
+    } else {
+      const k = Math.min(1, (r - mid) / (p.redline - mid));
+      gain = this.gMid * Math.pow(this.gRed / this.gMid, k);
+    }
+    const idleSpan = p.idle * 0.6;
 
     for (let i = 0; i < n; i++) {
       const t = i * inv;
       const rpm = rpm0 + (this.rpm - rpm0) * t;
-      this.phase += rpm / 120 / sr;
-      if (this.phase >= 1) {
-        this.phase -= 1;
-        this.jitterT = this.rand();
-      }
-      this.jitter += (this.jitterT - this.jitter) * 0.002;
+      let load = load0 + (this.load - load0) * t;
+      // Near idle the engine keeps itself running; higher up, zero throttle is fuel cut.
+      const floor = IDLE_LOAD * Math.min(1, Math.max(0, 1 - (rpm - p.idle) / idleSpan));
+      if (load < floor) load = floor;
+      const fire = 1 - (cut0 + (this.cut - cut0) * t);
 
-      const w = TWO_PI * this.phase;
-      let s = 0;
-      for (let k = 1; k <= active; k++) {
-        const g = this.gain[k];
-        if (g !== 0) s += g * Math.sin(k * w + this.off[k]);
-      }
-      s *= 1 + rough * 1.5 * this.jitter;
-
-      // Exhaust / intake hiss, pulsing with each cylinder firing.
-      const white = this.rand();
-      this.noiseLp += (white - this.noiseLp) * 0.35;
-      const pulse = 0.5 + 0.5 * Math.sin(fireK * w);
-      s += this.noiseLp * noiseAmt * (0.35 + pulse * pulse * 1.3);
-
-      let y = Math.tanh(s * drive) * level;
+      let y = Math.tanh(engine.tick(rpm, load, fire) * gain * 1.3);
 
       if (turbo > 0) {
         this.turboPhase += (rpm * 0.9 + 2500 * load) / sr;
         if (this.turboPhase >= 1) this.turboPhase -= 1;
-        y += Math.sin(TWO_PI * this.turboPhase) * turbo * 0.05 * load * load;
+        y += Math.sin(TWO_PI * this.turboPhase) * turbo * 0.04 * load * load;
       }
 
       if (this.popEnv > 0.0005) {
-        this.popLp += (white - this.popLp) * 0.22;
-        y += this.popLp * this.popEnv * 1.6;
+        this.popLp += (this.rand() - this.popLp) * 0.22;
+        y += this.popLp * this.popEnv * 1.4;
         this.popEnv *= popDecay;
       }
 
-      out[i] = y * 0.55;
+      out[i] = y * 0.6;
     }
   }
 }

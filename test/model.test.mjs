@@ -253,3 +253,24 @@ test('estimator: telemetry speed is only used when GPS is not fresh', () => {
   }
   assert.ok(Math.abs(e.v - 10) < 1, `v=${e.v}`);
 });
+
+for (const id of ENGINE_IDS) {
+  test(`${id}: physical model stays stable through a full rev sweep and an ignition cut`, () => {
+    const p = ENGINES[id];
+    const dsp = new EngineDSP(48000);
+    dsp.setProfile(p);
+    const buf = new Float32Array(128);
+    let peak = 0;
+    for (let b = 0; b < 1500; b++) {
+      const k = b / 1500;
+      const up = k < 0.6 ? k / 0.6 : 1 - (k - 0.6) / 0.4;
+      dsp.set({ rpm: p.idle + (p.redline - p.idle) * up, load: k < 0.6 ? 1 : 0, cut: b % 200 > 180, pop: b === 950 ? 1 : 0 });
+      dsp.process(buf);
+      for (const x of buf) {
+        assert.ok(Number.isFinite(x));
+        peak = Math.max(peak, Math.abs(x));
+      }
+    }
+    assert.ok(peak < 1, `peak ${peak.toFixed(2)}`);
+  });
+}

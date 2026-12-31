@@ -4,7 +4,7 @@
 import { EngineDSP } from './dsp.js';
 
 // Level of 100% volume going into the limiter. Leaves headroom for the boost range.
-const TRIM = 0.36;
+const TRIM = 0.6;
 
 export class EngineAudio {
   constructor() {

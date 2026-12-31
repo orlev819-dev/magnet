@@ -40,8 +40,14 @@ car ─► Fleet Telemetry ─► bridge ─┘   (60 Hz)       (gears, RPM, loa
   real pedal, the engine free-revs.
 - **Drivetrain** (`js/drivetrain.js`): automatic gearbox with throttle-dependent shift
   points, kickdown, launch slip, shift torque cut, downshift blips, rev limiter, overrun pops.
-- **Sound** (`js/dsp.js`): additive synthesis over engine orders in an AudioWorklet, with
-  firing-synchronous noise and soft clipping. No audio samples. Eleven engines in `js/profiles.js`. The volume slider goes to 400%; above 100% is boost.
+- **Sound** (`js/physical.js`, `js/dsp.js`): a physical model, not a tone generator and not
+  samples. Each cylinder pushes combustion and pumping pulses through intake, exhaust and
+  header waveguides into a collector, a straight pipe and a muffler. Pipe lengths are fixed,
+  so their resonances stay put while the firing rate sweeps through them, as in a real
+  exhaust. Throttle changes how hard the cylinders fire and how much intake roar gets
+  through; lifting off at speed cuts the fuel and leaves only pumping. Eleven engines with
+  their own pipe layouts are in `js/profiles.js`. The volume slider goes to 400%; above
+  100% is boost.
 
 ## Real pedal: telemetry link
 
@@ -98,5 +104,16 @@ quickly the pedal reaches the sound; the estimator hides most of it, not all.
 Set it up while parked and keep your eyes on the road. The sound comes from the cabin
 speakers only. Not affiliated with Tesla.
 
+## Credits
+
+The engine model in `js/physical.js` is a JavaScript port of the generator in
+[DasEtwas/enginesound](https://github.com/DasEtwas/enginesound) (MIT License, Copyright (c)
+2020 DasEtwas), which follows Baldan, Lachambre, Delle Monache and Boussard, "Physically
+informed car engine sound synthesis for virtual and augmented environments" (2015). Load,
+ignition cut, levelling and all engine layouts were added here.
+
+No recorded samples are used. The multi-RPM engine recordings that circulate in open
+repositories are mostly extracted from commercial games and are not licensed for reuse.
+
 Ideas borrowed from other open GPS-driven Tesla sound projects (virtual gearbox, demo
-pedals, tap-to-resume); all code here is original. MIT license.
+pedals, tap-to-resume). MIT license.
