@@ -1,0 +1,15 @@
+{
+  "_comment": "Body for POST /api/1/vehicles/fleet_telemetry_config (Tesla Fleet API). Replace hostname, ca and vins. Use the shortest interval Tesla accepts for your app.",
+  "vins": ["YOUR_VIN"],
+  "config": {
+    "hostname": "telemetry.example.com",
+    "port": 443,
+    "ca": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\n",
+    "fields": {
+      "VehicleSpeed": { "interval_seconds": 1 },
+      "PedalPosition": { "interval_seconds": 1 },
+      "BrakePedal": { "interval_seconds": 1 },
+      "Gear": { "interval_seconds": 1 }
+    }
+  }
+}

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#08090b">
+<title>Tesla Sound</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%2308090b%27/%3E%3Cpath d=%27M6 22a10 10 0 1 1 20 0%27 fill=%27none%27 stroke=%27%23ff3b1f%27 stroke-width=%274%27/%3E%3Cpath d=%27M16 22l6-9%27 stroke=%27%23fff%27 stroke-width=%273%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main id="app" data-on="0" data-mode="drive">
+  <header class="bar">
+    <div class="brand">TESLA<span>SOUND</span></div>
+    <div class="chips">
+      <span class="chip" id="chipGps" data-s="off">GPS <b>—</b></span>
+      <span class="chip" id="chipLink" data-s="off">LINK <b>—</b></span>
+      <span class="chip" id="chipPedal" data-s="off">PEDAL <b>—</b></span>
+    </div>
+    <button class="icon" id="btnSettings" aria-label="Settings">⚙</button>
+  </header>
+
+  <section class="stage">
+    <div class="gauge">
+      <canvas id="tach"></canvas>
+      <div class="gauge-center">
+        <div class="gear" id="gear">N</div>
+        <div class="rpm"><span id="rpm">0</span> RPM</div>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="speed"><span id="speed">0</span><small id="unit">km/h</small></div>
+      <div class="throttle">
+        <label>THROTTLE <b id="thrSrc"></b></label>
+        <div class="track"><div class="fill" id="thrFill"></div></div>
+      </div>
+      <div class="engine">
+        <button class="step" id="enginePrev" aria-label="Previous engine">‹</button>
+        <div class="engine-name" id="engineName">V8 MUSCLE</div>
+        <button class="step" id="engineNext" aria-label="Next engine">›</button>
+      </div>
+      <div class="volume">
+        <label for="vol">VOLUME</label>
+        <input id="vol" type="range" min="0" max="100" value="80">
+      </div>
+      <div class="modes">
+        <button class="mode" id="modeDrive" data-active="1">DRIVE</button>
+        <button class="mode" id="modeDemo">DEMO</button>
+      </div>
+    </div>
+  </section>
+
+  <footer class="deck">
+    <div class="pedals" id="pedals">
+      <button class="pedal brake" id="pedBrake">BRAKE</button>
+      <button class="pedal neutral" id="pedNeutral" data-active="0">N</button>
+      <button class="pedal gas" id="pedGas">GAS</button>
+    </div>
+    <button class="start" id="btnStart">START ENGINE</button>
+    <p class="hint" id="hint">Set up while parked.</p>
+  </footer>
+
+  <div class="resume" id="resume" hidden>TAP TO RESUME SOUND</div>
+  <pre class="debug" id="debug" hidden></pre>
+
+  <dialog id="settings">
+    <form method="dialog">
+      <h2>Settings</h2>
+      <label>Telemetry WebSocket (real pedal)
+        <input id="wsUrl" type="url" inputmode="url" placeholder="wss://your-server/?token=…" autocomplete="off" spellcheck="false">
+      </label>
+      <p class="note" id="wsNote">Empty = GPS only. The pedal is then estimated from acceleration.</p>
+      <label>Speed unit
+        <select id="units">
+          <option value="kmh">km/h</option>
+          <option value="mph">mph</option>
+        </select>
+      </label>
+      <div class="actions">
+        <button value="cancel">Cancel</button>
+        <button value="save" id="saveSettings" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+</main>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
