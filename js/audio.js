@@ -1,7 +1,10 @@
 // Web Audio graph around the engine voice:
-// voice -> highpass -> exhaust formants -> load-tracking lowpass -> volume -> compressor -> out
+// voice -> highpass -> exhaust formants -> load-tracking lowpass -> compressor -> volume -> soft limiter -> out
 
 import { EngineDSP } from './dsp.js';
+
+// Level of 100% volume going into the limiter. Leaves headroom for the boost range.
+const TRIM = 0.36;
 
 export class EngineAudio {
   constructor() {
@@ -9,7 +12,7 @@ export class EngineAudio {
     this.node = null;
     this.fallbackDsp = null;
     this.profile = null;
-    this.volume = 0.8;
+    this.volume = 1;
     this.mode = 'off';
   }
 
@@ -40,6 +43,16 @@ export class EngineAudio {
       this.comp.ratio.value = 4;
       this.comp.attack.value = 0.004;
       this.comp.release.value = 0.12;
+      // Soft limiter: lifts the normal level a little and rounds off peaks, so the
+      // boost range of the volume slider gets louder and denser instead of crackling.
+      this.limit = ctx.createWaveShaper();
+      const curve = new Float32Array(2049);
+      for (let i = 0; i < curve.length; i++) {
+        const x = (i / (curve.length - 1)) * 2 - 1;
+        curve[i] = (Math.tanh(1.6 * x) / Math.tanh(1.6)) * 0.97;
+      }
+      this.limit.curve = curve;
+      this.limit.oversample = '2x';
 
       try {
         if (!ctx.audioWorklet) throw new Error('no AudioWorklet');
@@ -62,13 +75,16 @@ export class EngineAudio {
       this.hp.connect(this.f1);
       this.f1.connect(this.f2);
       this.f2.connect(this.lp);
-      this.lp.connect(this.gain);
-      this.gain.connect(this.comp);
-      this.comp.connect(ctx.destination);
+      // The compressor evens out the voice first; volume comes after it so the
+      // slider stays linear until the limiter starts rounding off the peaks.
+      this.lp.connect(this.comp);
+      this.comp.connect(this.gain);
+      this.gain.connect(this.limit);
+      this.limit.connect(ctx.destination);
     }
     this.setProfile(profile);
     await this.ctx.resume();
-    this.fade(this.volume, 0.25);
+    this.fade(this.volume * TRIM, 0.25);
   }
 
   async stop() {
@@ -88,7 +104,7 @@ export class EngineAudio {
 
   setVolume(v) {
     this.volume = v;
-    if (this.running) this.gain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05);
+    if (this.running) this.gain.gain.setTargetAtTime(v * TRIM, this.ctx.currentTime, 0.05);
   }
 
   post(msg) {

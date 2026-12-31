@@ -41,7 +41,7 @@ car ─► Fleet Telemetry ─► bridge ─┘   (60 Hz)       (gears, RPM, loa
 - **Drivetrain** (`js/drivetrain.js`): automatic gearbox with throttle-dependent shift
   points, kickdown, launch slip, shift torque cut, downshift blips, rev limiter, overrun pops.
 - **Sound** (`js/dsp.js`): additive synthesis over engine orders in an AudioWorklet, with
-  firing-synchronous noise and soft clipping. No audio samples. Five engines in `js/profiles.js`.
+  firing-synchronous noise and soft clipping. No audio samples. Eleven engines in `js/profiles.js`. The volume slider goes to 400%; above 100% is boost.
 
 ## Real pedal: telemetry link
 

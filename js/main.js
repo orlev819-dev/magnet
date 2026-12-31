@@ -28,7 +28,7 @@ const store = {
 
 const cfg = {
   engine: params.get('engine') || store.get('engine', 'v8'),
-  volume: Number(store.get('volume', '80')),
+  volume: Number(store.get('volume2', '100')), // percent; above 100 is boost
   wsUrl: params.get('ws') || store.get('ws', ''),
   units: store.get('units', 'kmh'),
   mode: params.has('demo') ? 'demo' : store.get('mode', 'drive'),
@@ -162,6 +162,11 @@ function stepEngine(dir) {
   setEngine(ENGINE_IDS[(i + dir + ENGINE_IDS.length) % ENGINE_IDS.length]);
 }
 
+function showVolume() {
+  $('volPct').textContent = cfg.volume + '%' + (cfg.volume > 100 ? ' BOOST' : '');
+  $('vol').dataset.boost = cfg.volume > 100 ? '1' : '0';
+}
+
 function setHint(text, bad = false) {
   const el = $('hint');
   if (el.textContent !== text) el.textContent = text;
@@ -184,8 +189,9 @@ $('modeDrive').addEventListener('click', () => setMode('drive'));
 $('modeDemo').addEventListener('click', () => setMode('demo'));
 $('vol').addEventListener('input', (e) => {
   cfg.volume = Number(e.target.value);
-  store.set('volume', String(cfg.volume));
+  store.set('volume2', String(cfg.volume));
   audio.setVolume(cfg.volume / 100);
+  showVolume();
 });
 $('resume').addEventListener('click', async () => {
   try {
@@ -419,6 +425,7 @@ $('debug').hidden = !debugOn;
 
 // ---- boot ----
 $('vol').value = String(cfg.volume);
+showVolume();
 $('unit').textContent = cfg.units === 'mph' ? 'mph' : 'km/h';
 $('engineName').textContent = ENGINES[cfg.engine].name;
 setMode(cfg.mode);
